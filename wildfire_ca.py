@@ -147,6 +147,12 @@ def run_tests():
     _, _, _, hist = run_fire(ones, elev, [(mid, mid)], p0=1e6, seed=1, max_hours=1, neighbourhood=4)
     assert hist[1] == 4, "p=1 (4-neighbour) failed"
 
+    # 3b. full fuel: with spread probability 1 every cell burns; with p0 = 0.5 most do
+    _, frac, _, _ = run_fire(ones, elev, [(mid, mid)], p0=1e6, seed=1, max_hours=size)
+    assert frac == 1.0, "full fuel (p=1) failed"
+    fr = [run_fire(ones, elev, [(mid, mid)], p0=0.5, seed=s, max_hours=120)[1] for s in range(20)]
+    print(f"full fuel, p0=0.5: mean burned fraction = {np.mean(fr):.3f} over 20 runs")
+
     # 4. burned cells never ignite again (same seed, so run to hour h is a prefix of run to h+1)
     prev, _, _, _ = run_fire(ones, elev, [(mid, mid)], p0=0.4, seed=3, max_hours=0)
     for h in range(1, 40):
