@@ -75,7 +75,7 @@ def run_fire(fuel, elev, ignition, p0=0.3, wind_speed=0.0, wind_dir=0.0,
 
     n_fuel = (fuel > 0).sum()
     burned = ((state == BURNED) | (state == BURNING)).sum()
-    return state, burned / n_fuel, hour, history
+    return state, (burned / n_fuel if n_fuel else 0.0), hour, history
 
 
 def make_landscape(size=100, fuel_density=0.6, seed=0):
