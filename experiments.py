@@ -234,12 +234,12 @@ def analyze_rq1(rq1_df, plot_path="fig1_rq1_edge_prob.png"):
 def rq2_sweep():
   """
   Creating [5000] scenario for each RQ2 simulation, with varying break width, wind speed, and seed
-  across [100] seeds. So in total [10*5*100] = [5000] runs
+  across [100] seeds. So in total [15*5*100] = [7500] runs
 
   Return:
   - A dictionay containing results from all of our runs: result_dict[key] = value
-    - key = current fuel density value, current wind speed value, seed for the run
-    - value = edge reached boolean, number of edges burned, percentage of total fuel cells that burned, and hours run 
+    - key = current fuel break value, current wind speed value, seed for the run
+    - value = fuel break crossed boolean, percentage of total fuel cells that burned, and hours run 
   """
   # Recording dictionary: my_dict["key"] = "value"
   result_dict = {}
@@ -248,7 +248,7 @@ def rq2_sweep():
   east_wind = 90 # Value for wind direction since the fires start out on the western edges
 
   # System variables
-  break_widths =  np.round(np.arange(0, 10, 1)) # 10 values
+  break_widths =  np.round(np.arange(0, 16, 1)) # 15 values
   lo_windspeed = [0.0, 2.5, 5.0, 7.5, 10] # 5 values for wind speeds
 
   # Grid values
@@ -304,19 +304,30 @@ def rq2_csv(rq2_dict):
   # Returning the df, and densities that reached the 50% threshold
   return df
 
+def smallest_safe_width(sub, column, limit = 0.05):
+  """
+  Smallest whole break width where column is at most limit, for that width
+  and for every wider width tested. Returns None if no tested width works.
+  """
+  ok = (sub[column] <= limit).to_numpy()
+  for i in range(len(sub)):
+    if ok[i:].all():
+      return int(sub.loc[i, "current_width"])
+  return None
+
 def analyze_rq2(rq2_df, plot_path = "fig2_rq2_fire_cross.png"):
   """
-  Aggregate RQ1 simulation runs by (fuel_density, wind_speed), compute Wilson
-  95% confidence interval for edge-reach probability, identify the 50% critical 
-  fuel density for each wind speed, and save a summary plot
+  Aggregate RQ2 simulation runs by (current_width, wind_speed), compute Wilson
+  95% confidence interval for fire break crossing probability, identify the 
+  width needed for the fuel break, and save a plot
 
   Parameter:
   - rq2_df: the rq2 pandas dataframe containing all the values we obtained from the rq2 sweep function
   - plot_path: Output filename for the RQ2 probability curve figure
 
   Return:
-  - summary2_df: Aggregated Dataframe with p_edge, Wilson 95% CI, and mean metrics
-  - threshold_50: Dictionary mapping wind_speed to -> interpolated 50% critical fuel density
+  - summary2_df: Aggregated Dataframe with p_cross, Wilson 95% CI, and mean metrics
+  - cross_probs: Dictionary mapping wind_speed to -> critical width needed for fire to not cross
   """
   # Grouping the raw df into values we need
   summary2_df = (
@@ -338,19 +349,22 @@ def analyze_rq2(rq2_df, plot_path = "fig2_rq2_fire_cross.png"):
 
   # Find the 50% critical density per wind speed (with linear interpolation)
   cross_probs = {}
+  # for ws, sub in summary2_df.groupby("wind_speed", sort = True):
+  #   sub = sub.sort_values("current_width").reset_index(drop = True) 
+  #   cross = None
+  #   for i in range(len(sub)):
+  #     if sub.loc[i, "p_cross"] <= 0.05: # If the crossing probability for that windspeed and fuel break is less than 5%
+  #       if i > 0 and sub.loc[i-1, "p_cross"] > 0.05: # linear interpolation if the precedding current width was bigger than the threshold
+  #         w1, p1 = sub.loc[i-1, "current_width"], sub.loc[i-1, "p_cross"]
+  #         w2, p2 = sub.loc[i, "current_width"], sub.loc[i, "p_cross"]
+  #         cross = round(float(w1 + (p1 - 0.05) / (p1 - p2) * (w2 - w1)), 4)
+  #       else:
+  #         cross = float(sub.loc[i, "current_width"])
+  #       break
+  #   cross_probs[float(ws)] = cross # The width threshold at that windspeed that led to fire not passing the fuel break for more than 5% (can be None)
   for ws, sub in summary2_df.groupby("wind_speed", sort = True):
-    sub = sub.sort_values("current_width").reset_index(drop = True) 
-    cross = None
-    for i in range(len(sub)):
-      if sub.loc[i, "p_cross"] <= 0.05: # If the crossing probability for that windspeed and fuel break is less than 5%
-        if i > 0 and sub.loc[i-1, "p_cross"] > 0.05: # linear interpolation if the precedding current width was bigger than the threshold
-          w1, p1 = sub.loc[i-1, "current_width"], sub.loc[i-1, "p_cross"]
-          w2, p2 = sub.loc[i, "current_width"], sub.loc[i, "p_cross"]
-          cross = round(float(w1 + (p1 - 0.05) / (p1 - p2) * (w2 - w1)), 4)
-        else:
-          cross = float(sub.loc[i, "current_width"])
-        break
-    cross_probs[float(ws)] = cross # The width threshold at that windspeed that led to fire not passing the fuel break for more than 5% (can be None)
+    sub = sub.sort_values("current_width").reset_index(drop = True)
+    cross_probs[float(ws)] = smallest_safe_width(sub, "p_cross")
 
   # Plotting P(break_crossed) vs current_width across wind speeds
   fig, ax = plt.subplots(figsize = (7.5, 4.8))
